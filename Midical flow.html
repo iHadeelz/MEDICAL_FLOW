@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Medical Flow Pro | هدولتي AI</title>
+    <style>
+        :root { --main-blue: #0284c7; --bg: #f8fafc; --card: #ffffff; --success: #10b981; --error: #ef4444; }
+        body { font-family: 'Segoe UI', sans-serif; background: var(--bg); display: flex; justify-content: center; align-items: center; min-height: 100vh; margin: 0; color: #1e293b; }
+        .app-container { width: 90%; max-width: 400px; }
+        
+        .card { background: var(--card); padding: 30px; border-radius: 25px; box-shadow: 0 10px 30px -5px rgba(0,0,0,0.08); text-align: center; border-top: 8px solid var(--main-blue); animation: fadeIn 0.5s ease; position: relative; overflow: hidden; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(15px); } to { opacity: 1; transform: translateY(0); } }
+
+        .input-view label { display: block; text-align: right; margin-bottom: 8px; font-weight: bold; color: #334155; }
+        .input-view input { width: 100%; padding: 15px; font-size: 1.1rem; border: 2px solid #e2e8f0; border-radius: 12px; outline: none; margin-bottom: 10px; box-sizing: border-box; transition: 0.3s; }
+        .input-view input:focus { border-color: var(--main-blue); }
+        
+        .error-msg { color: var(--error); font-size: 0.85rem; text-align: right; margin-bottom: 15px; display: none; background: #fef2f2; padding: 10px; border-radius: 8px; border: 1px solid #fee2e2; }
+
+        .btn { background: var(--main-blue); color: white; border: none; padding: 15px 30px; border-radius: 12px; font-size: 1.1rem; font-weight: bold; cursor: pointer; width: 100%; transition: 0.3s; }
+        .btn:hover { background: #0369a1; }
+
+        /* لوحة معلومات المريض */
+        .dashboard-view { display: none; text-align: right; }
+        .status-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 25px; border-bottom: 1px solid #e2e8f0; padding-bottom: 15px; }
+        .status-badge { background: #dcfce7; color: #166534; padding: 5px 12px; border-radius: 15px; font-size: 0.8rem; font-weight: bold; }
+        
+        .metric-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-bottom: 25px; }
+        .metric-box { background: #f1f5f9; padding: 15px; border-radius: 12px; text-align: center; }
+        .metric-value { font-size: 1.8rem; font-weight: bold; color: var(--main-blue); }
+
+        .timer-box { background: #eff6ff; border: 2px dashed #3b82f6; padding: 15px; border-radius: 12px; text-align: center; transition: 0.5s; }
+        #timer { font-size: 2.5rem; font-weight: bold; color: #1e3a8a; }
+
+        /* واجهة التقييم بعد الخدمة */
+        .feedback-section { display: none; margin-top: 20px; padding: 15px; background: #fffbeb; border-radius: 15px; text-align: center; border: 1px solid #fde68a; }
+        .rating-btns { display: flex; justify-content: space-around; margin-top: 10px; }
+        .rate-btn { border: none; background: none; font-size: 1.8rem; cursor: pointer; transition: 0.2s; }
+        .rate-btn:hover { transform: scale(1.3); }
+
+        .standard-msg { margin-top: 20px; font-size: 0.75rem; color: #94a3b8; text-align: center; }
+    </style>
+</head>
+<body>
+
+    <div class="app-container">
+        <!-- واجهة إدخال الهوية -->
+        <div class="card input-view" id="inputView">
+            <h2 style="color:var(--main-blue); margin-top:0">مديكال فلو 🩺</h2>
+            <p style="font-size: 0.9rem; color: #64748b;">أدخل رقم الهوية لتتبع موعدك في العيادة</p>
+            
+            <label>رقم الهوية:</label>
+            <input type="number" id="idInput" placeholder="مثلاً: 12345">
+            <div id="errorBox" class="error-msg">❌ عذراً، لم نتمكن من العثور على موعد مرتبط بهذا الرقم.</div>
+            
+            <button class="btn" onclick="checkQueue()">تتبع رحلتي الذكية</button>
+        </div>
+
+        <!-- واجهة لوحة المعلومات -->
+        <div class="card dashboard-view" id="dashboardView">
+            <div class="status-header">
+                <div><strong>د. أحمد</strong><br><small>عيادة الأسنان</small></div>
+                <span class="status-badge" id="liveBadge">بانتظار دورك ⏳</span>
+            </div>
+            
+            <div class="metric-grid">
+                <div class="metric-box">
+                    <div class="metric-value">2</div>
+                    <div class="metric-label" style="font-size:0.7rem">ترتيبك الحالي</div>
+                </div>
+                <div class="metric-box">
+                    <div class="metric-value">1</div>
+                    <div class="metric-label" style="font-size:0.7rem">حالات قبلك</div>
+                </div>
+            </div>
+
+            <div class="timer-box" id="timerContainer">
+                <div id="timer">00:05</div>
+                <div style="font-size: 0.8rem; color: #64748b;">وقت الانتظار المتوقع (Cycle Time)</div>
+            </div>
+
+            <!-- قسم التقييم الذكي (يظهر عند الصفر) -->
+            <div class="feedback-section" id="feedbackSection">
+                <strong style="color: #92400e;">كيف كانت تجربة انتظارك؟</strong>
+                <div class="rating-btns">
+                    <button class="rate-btn" onclick="submitFeedback('😊')">😊</button>
+                    <button class="rate-btn" onclick="submitFeedback('😐')">😐</button>
+                    <button class="rate-btn" onclick="submitFeedback('☹️')">☹️</button>
+                </div>
+                <p style="font-size: 0.7rem; margin-top: 10px; color: #b45309;">رأيك يساعدنا في تحسين معايير الـ Six Sigma لدينا.</p>
+            </div>
+
+            <div class="standard-msg">
+                نظام "مديكال فلو" يدمج بين مبادئ <b>Lean</b> و <b>Six Sigma</b> لتحسين جودة الرعاية.
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const validID = "12345";
+
+        // وظيفة تشغيل صوت التنبيه برمجياً (Audio Trigger)
+        function playAlertSound() {
+            const context = new (window.AudioContext || window.webkitAudioContext)();
+            const oscillator = context.createOscillator();
+            const gain = context.createGain();
+
+            oscillator.type = 'sine';
+            oscillator.frequency.setValueAtTime(880, context.currentTime); // نغمة طبية احترافية
+            
+            gain.gain.setValueAtTime(0, context.currentTime);
+            gain.gain.linearRampToValueAtTime(0.5, context.currentTime + 0.1);
+            gain.gain.exponentialRampToValueAtTime(0.01, context.currentTime + 1);
+
+            oscillator.connect(gain);
+            gain.connect(context.destination);
+
+            oscillator.start();
+            oscillator.stop(context.currentTime + 1);
+        }
+
+        function checkQueue() {
+            const idVal = document.getElementById('idInput').value;
+            if (idVal === validID) {
+                document.getElementById('inputView').style.display = 'none';
+                document.getElementById('dashboardView').style.display = 'block';
+                startTimer(5); // تجربة سريعة لـ 5 ثوانٍ لأغراض العرض
+            } else {
+                document.getElementById('errorBox').style.display = 'block';
+                document.getElementById('idInput').style.borderColor = '#ef4444';
+            }
+        }
+
+        function startTimer(duration) {
+            let timer = duration, minutes, seconds;
+            const timerDisplay = document.getElementById('timer');
+            const timerBox = document.getElementById('timerContainer');
+            const badge = document.getElementById('liveBadge');
+
+            const countdown = setInterval(function () {
+                minutes = parseInt(timer / 60, 10);
+                seconds = parseInt(timer % 60, 10);
+                timerDisplay.textContent = (minutes < 10 ? "0" + minutes : minutes) + ":" + (seconds < 10 ? "0" + seconds : seconds);
+
+                if (--timer < 0) {
+                    clearInterval(countdown);
+                    timerDisplay.textContent = "00:00";
+                    
+                    // تشغيل التنبيه الصوتي
+                    playAlertSound();
+
+                    // تغيير الحالة عند انتهاء الوقت (Trigger)
+                    timerBox.style.background = "#dcfce7";
+                    timerBox.style.borderColor = "#10b981";
+                    badge.innerText = "تفضل بالدخول الآن ✅";
+                    badge.style.background = "#10b981";
+                    badge.style.color = "white";
+
+                    // إظهار قسم التقييم (Feedback Loop)
+                    document.getElementById('feedbackSection').style.display = 'block';
+                }
+            }, 1000);
+        }
+
+        function submitFeedback(emoji) {
+            alert("شكراً لك! تم إرسال تقييمك بنجاح إلى لوحة تحكم الإدارة (DMAIC Control Panel).");
+            document.getElementById('feedbackSection').innerHTML = "<strong>شكراً لمساعدتنا على التطور! ❤️</strong>";
+        }
+    </script>
+</body>
+</html>
